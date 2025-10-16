@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>RunGear — Full Local (Accounts, Posts, Reviews, Votes)</title>
+<meta name="description" content="Local demo: users, posts (gears), reviews, votes, compare — all saved to localStorage." />
+<style>
+  :root{
+    --bg:#f6fbfc; --card:#fff; --muted:#6b7280; --accent:#0ea5a4;
+    --radius:12px; --container:1100px; --maxthumb:140px;
+  }
+  *{box-sizing:border-box}
+  body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial;margin:0;background:linear-gradient(180deg,#f0f6f8,#f6fbfc);color:#0f172a}
+  .wrap{max-width:var(--container);margin:18px auto;padding:16px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  header h1{margin:0;font-size:20px}
+  header .sub{color:var(--muted);font-size:13px}
+  .grid{display:grid;grid-template-columns:320px 1fr;gap:14px;margin-top:12px}
+  .panel{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 8px 20px rgba(12,16,22,0.06)}
+  label{display:block;margin-top:8px;color:var(--muted);font-size:13px}
+  input[type=text], input[type=email], input[type=password], input[type=number], select, textarea{
+    width:100%;padding:8px;margin-top:6px;border-radius:8px;border:1px solid #e6eef2;
+  }
+  button{background:var(--accent);color:white;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(14,165,164,0.12)}
+  .small{font-size:13px;color:var(--muted)}
+  .list{display:grid;gap:12px}
+  .gear{display:flex;gap:12px;padding:10px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbffff);align-items:flex-start}
+  .thumb{width:var(--maxthumb);height:84px;border-radius:8px;background:#eef4f6;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--muted);overflow:hidden}
+  .thumb img{width:100%;height:100%;object-fit:cover}
+  .meta{flex:1}
+  .meta h4{margin:0 0 6px 0}
+  .meta p{margin:0;color:var(--muted);font-size:13px}
+  .meta .meta-row{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+  .rating{font-weight:700;color:#0f172a}
+  .controls{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+  .compare-area{margin-top:12px;background:linear-gradient(90deg, rgba(14,165,164,0.05), rgba(14,165,164,0.02));padding:10px;border-radius:8px}
+  .compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:8px}
+  .compare-card{background:#fff;padding:8px;border-radius:8px}
+  .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;background:#fff;padding:12px;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,0.25)}
+  footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+  nav a{color:var(--accent);text-decoration:none;margin-right:8px}
+  .bad{color:#ef4444}
+  .pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#f1f8f7;color:#045; font-size:12px}
+  .actions{display:flex;gap:8px;align-items:center}
+  .muted{color:var(--muted);font-size:13px}
+  @media (max-width:880px){ .grid{grid-template-columns:1fr} .thumb{width:96px;height:72px} }
+</style>
+</head>
+<body>
+  <div class="wrap" role="application" aria-live="polite">
+    <header>
+      <div>
+        <h1>RUNRATED</h1>
+        <div class="sub">From runners2runners</div>
+      </div>
+      <div id="top-right" class="small"></div>
+    </header>
+
+    <div class="grid" id="main-grid">
+      <!-- LEFT: Auth + Add + Filters -->
+      <aside class="panel" aria-labelledby="left-title">
+        <h3 id="left-title">Account & Post</h3>
+
+        <!-- Auth area -->
+        <div id="auth-panel">
+          <label>Username</label>
+          <input id="u-username" placeholder="username (min 3 chars)">
+          <label>Email</label>
+          <input id="u-email" placeholder="email@example.com" type="email">
+          <label>Password</label>
+          <input id="u-password" placeholder="password" type="password">
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="btn-register">Register</button>
+            <button id="btn-login" class="ghost">Login</button>
+          </div>
+          <div class="small" style="margin-top:8px">Already have account? use Login. Passwords stored hashed locally (SHA-256).</div>
+        </div>
+
+        <hr style="margin:12px 0">
+
+        <!-- Add gear -->
+        <h4>Add a gear/post</h4>
+        <label>Title</label>
+        <input id="g-name" placeholder="Nike Air Zoom Pegasus 40">
+        <label>Brand</label>
+        <input id="g-brand" placeholder="Nike">
+        <label>Type</label>
+        <select id="g-type">
+          <option value="shoe">Shoe</option>
+          <option value="watch">Watch</option>
+          <option value="apparel">Apparel</option>
+          <option value="accessory">Accessory</option>
+        </select>
+        <label>Image URL (optional)</label>
+        <input id="g-img" placeholder="https://...jpg">
+        <label>Description</label>
+        <textarea id="g-desc" rows="3" placeholder="Short description"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="btn-add-gear">Add Gear (must be logged in)</button>
+          <button id="btn-clear" class="ghost">Reset Demo Data</button>
+        </div>
+
+        <hr style="margin:12px 0">
+
+        <!-- Filters -->
+        <h4>Filters</h4>
+        <label>Search</label>
+        <input id="q" placeholder="search by name, brand, desc">
+        <label>Type</label>
+        <select id="filter-type"><option value="">All</option><option value="shoe">Shoe</option><option value="watch">Watch</option><option value="apparel">Apparel</option><option value="accessory">Accessory</option></select>
+        <label>Sort</label>
+        <select id="sort-by"><option value="newest">Newest</option><option value="rating">Highest rating</option><option value="score">Top score</option><option value="name">Name A–Z</option></select>
+
+        <div style="margin-top:12px" class="small">Note: Data saved to browser storage. Clearing browser storage will remove demo data.</div>
+      </aside>
+
+      <!-- RIGHT: list, compare, details -->
+      <main>
+        <div class="panel">
+          <div class="controls">
+            <input id="search-bar" placeholder="Quick search..." style="flex:1;padding:8px;border-radius:8px;border:1px solid #e6eef2">
+            <div class="small">Compare selected: <span id="compare-count">0</span></div>
+            <button id="btn-compare" class="ghost">Show Compare</button>
+          </div>
+
+          <div id="gear-list" class="list" aria-live="polite"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+            <div class="small">Page <span id="page-num">1</span></div>
+            <div>
+              <button id="prev-page" class="ghost">Prev</button>
+              <button id="next-page" class="ghost">Next</button>
+            </div>
+          </div>
+
+          <div id="compare-area" class="compare-area" style="display:none">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <h4 style="margin:6px 0">Compare</h4>
+              <div><button id="close-compare" class="ghost">Close</button></div>
+            </div>
+            <div class="compare-grid" id="compare-grid"></div>
+          </div>
+        </div>
+
+        <!-- Reviews panel -->
+        <div class="panel" id="review-panel" style="margin-top:12px">
+          <h4>Add a review</h4>
+          <label>Select gear</label>
+          <select id="review-gear"></select>
+          <label>Rating 1–5</label>
+          <input id="review-rating" type="number" min="1" max="5" value="5">
+          <label>Review text</label>
+          <textarea id="review-text" rows="3" placeholder="Your experience..."></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="btn-add-review">Submit Review</button>
+            <button id="btn-view-my" class="ghost">My Profile</button>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <footer>Local demo • Data in localStorage under key <code class="small">rungear_data_v1</code></footer>
+  </div>
+
+  <!-- modal root -->
+  <div id="modal-root" aria-hidden="true"></div>
+
+<script>
+/* RunGear — Single-file app (localStorage)
+   - Data model stored in localStorage under RUNGEAR_LS
+   - Passwords stored as SHA-256 hex (client-side hashing)
+   - Basic access control in UI (only author can edit/delete their posts/reviews)
+*/
+
+// Constants
+const RUNGEAR_LS = 'rungear_data_v1';
+const PAGE_SIZE = 6;
+
+// Utilities
+const $ = id => document.getElementById(id);
+const now = () => Date.now();
+
+function uid(prefix='id'){ return prefix + Math.random().toString(36).slice(2,10); }
+
+function sha256hex(str){
+  // returns hex string of SHA-256 digest of utf-8 string
+  const enc = new TextEncoder();
+  return crypto.subtle.digest('SHA-256', enc.encode(str)).then(buf=>{
+    return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+  });
+}
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(RUNGEAR_LS);
+    if(!raw) { const s = defaultState(); localStorage.setItem(RUNGEAR_LS, JSON.stringify(s)); return s; }
+    return JSON.parse(raw);
+  }catch(e){
+    const s = defaultState(); localStorage.setItem(RUNGEAR_LS, JSON.stringify(s)); return s;
+  }
+}
+function saveState(){
+  localStorage.setItem(RUNGEAR_LS, JSON.stringify(state));
+}
+function defaultState(){
+  const nowT = Date.now();
+  return {
+    users: [ // sample user: username: demo pass: demo
+      {id:'u_demo', username:'demo', email:'demo@example.com', pwdHash:null, created: nowT}
+    ],
+    sessions: {}, // token -> userId (we'll store current user token outside)
+    gears: [
+      { id:'g1', userId:'u_demo', name:'Nike Air Zoom Pegasus 40', brand:'Nike', type:'shoe', desc:'Daily trainer, good cushioning', img:'', created: nowT-1000*60*60*24*30 },
+      { id:'g2', userId:'u_demo', name:'Garmin Forerunner 265', brand:'Garmin', type:'watch', desc:'Accurate GPS, good battery', img:'', created: nowT-1000*60*60*24*20 },
+      { id:'g3', userId:'u_demo', name:'Adidas Adizero Adios Pro', brand:'Adidas', type:'shoe', desc:'Racing shoe for speed', img:'', created: nowT-1000*60*60*24*10 }
+    ],
+    reviews: [
+      { id: 'r1', gearId:'g1', userId:'u_demo', rating:4, text:'Great for daily runs', created: nowT-1000*60*60*24*15 },
+      { id: 'r2', gearId:'g1', userId:'u_demo', rating:5, text:'Super comfy', created: nowT-1000*60*60*24*7 },
+      { id: 'r3', gearId:'g2', userId:'u_demo', rating:5, text:'Solid GPS watch', created: nowT-1000*60*60*24*5 }
+    ],
+    votes: [
+      // {gearId, userId, value, created}
+    ],
+    nextIds: { user: 1000, gear: 1000, review: 10000 }
+  };
+}
+
+// App state
+let state = loadState();
+let session = { userId: null }; // current session saved to localStorage separately for convenience
+const SESSION_KEY = 'rungear_session_v1';
+function loadSession(){
+  try{ const raw = localStorage.getItem(SESSION_KEY); if(!raw) return session; return JSON.parse(raw); }catch(e){ return session; }
+}
+function saveSession(){ localStorage.setItem(SESSION_KEY, JSON.stringify(session)); }
+session = loadSession();
+
+// If user demo has null password hash (created as sample), set demo password to 'demo' (hashed) once
+(async function ensureDemoHash(){
+  const demoUser = state.users.find(u=>u.username==='demo');
+  if(demoUser && !demoUser.pwdHash){
+    demoUser.pwdHash = await sha256hex('demo'); saveState();
+  }
+})();
+
+// Helpers to compute aggregates
+function avgRating(gearId){
+  const arr = state.reviews.filter(r=>r.gearId===gearId).map(r=>r.rating);
+  if(arr.length===0) return null;
+  const s = arr.reduce((a,b)=>a+b,0)/arr.length;
+  return Math.round((s + Number.EPSILON)*10)/10;
+}
+function countReviews(gearId){ return state.reviews.filter(r=>r.gearId===gearId).length; }
+function scoreFor(gearId){
+  return state.votes.filter(v=>v.gearId===gearId).reduce((s,v)=>s+v.value,0);
+}
+function userById(uid){ return state.users.find(u=>u.id===uid) || null; }
+function gearById(id){ return state.gears.find(g=>g.id===id) || null; }
+
+// UI rendering
+let page = 1;
+
+function renderTopRight(){
+  const el = $('top-right');
+  el.innerHTML = '';
+  if(session.userId){
+    const u = userById(session.userId);
+    if(u){
+      el.innerHTML = `<span class="small">Hi <strong>${escapeHtml(u.username)}</strong></span>
+        <span style="margin-left:8px"><a href="#" id="lnk-profile">Profile</a></span>
+        <span style="margin-left:8px"><a href="#" id="lnk-logout" class="bad">Logout</a></span>`;
+      $('lnk-logout').onclick = e=>{ e.preventDefault(); logout(); };
+      $('lnk-profile').onclick = e=>{ e.preventDefault(); openProfile(u.id); };
+      return;
+    }
+  }
+  el.innerHTML = `<span class="small">Not signed in</span>`;
+}
+
+function escapeHtml(s){ if(!s) return ''; return String(s).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[m])); }
+
+function renderGearList(){
+  const container = $('gear-list'); container.innerHTML = '';
+  // filters
+  const q = ($('q').value || '').toLowerCase();
+  const ftype = $('filter-type').value;
+  const sort = $('sort-by').value;
+  const quick = $('search-bar').value || '';
+  let items = [...state.gears];
+  if(q) items = items.filter(it => (it.name + ' ' + it.brand + ' ' + (it.desc||'')).toLowerCase().includes(q));
+  if(quick) items = items.filter(it => (it.name + ' ' + it.brand + ' ' + (it.desc||'')).toLowerCase().includes(quick.toLowerCase()));
+  if(ftype) items = items.filter(it => it.type===ftype);
+  if(sort==='rating') items.sort((a,b)=> (avgRating(b.id)||0) - (avgRating(a.id)||0));
+  else if(sort==='score') items.sort((a,b)=> scoreFor(b.id) - scoreFor(a.id));
+  else if(sort==='name') items.sort((a,b)=> a.name.localeCompare(b.name));
+  else items.sort((a,b)=> b.created - a.created);
+
+  // pagination
+  const total = items.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if(page > pages) page = pages;
+  const start = (page-1)*PAGE_SIZE;
+  const slice = items.slice(start, start + PAGE_SIZE);
+
+  $('page-num').textContent = page;
+
+  if(slice.length===0){
+    container.innerHTML = '<div class="panel small">No gears found. Add some!</div>';
+    return;
+  }
+
+  // compare options: checkboxes stored with dataset
+  slice.forEach(it => {
+    const card = document.createElement('div'); card.className='gear';
+    const thumb = document.createElement('div'); thumb.className='thumb';
+    if(it.img) { const img = document.createElement('img'); img.src = it.img; img.alt = it.name; thumb.appendChild(img); } else { thumb.textContent = it.type.toUpperCase(); }
+    const meta = document.createElement('div'); meta.className='meta';
+    const title = document.createElement('h4'); title.innerHTML = escapeHtml(it.name);
+    const info = document.createElement('div'); info.className='small'; info.innerHTML = `${escapeHtml(it.brand)} • ${escapeHtml(it.type)} • <span class="muted">${new Date(it.created).toLocaleDateString()}</span>`;
+    const desc = document.createElement('p'); desc.className='small'; desc.textContent = it.desc || '';
+    const ag = avgRating(it.id);
+    const metaRow = document.createElement('div'); metaRow.className='meta-row';
+    metaRow.innerHTML = `<div class="rating">${ag?ag+' ★':'No ratings'}</div><div class="small">(${countReviews(it.id)} reviews) • Score: ${scoreFor(it.id)}</div>`;
+
+    const actions = document.createElement('div'); actions.className='actions';
+    const btnReview = document.createElement('button'); btnReview.textContent='Review'; btnReview.onclick = ()=> openReviewModal(it.id);
+    const btnUp = document.createElement('button'); btnUp.textContent='▲'; btnUp.style.padding='6px 8px'; btnUp.onclick = async ()=> { await vote(it.id,1); renderAll(); };
+    const btnDown = document.createElement('button'); btnDown.textContent='▼'; btnDown.style.padding='6px 8px'; btnDown.onclick = async ()=> { await vote(it.id,-1); renderAll(); };
+    const chk = document.createElement('input'); chk.type='checkbox'; chk.dataset.id = it.id; chk.onchange = updateCompareCount;
+    const lblChk = document.createElement('label'); lblChk.style.display='flex'; lblChk.style.alignItems='center'; lblChk.style.gap='6px'; lblChk.appendChild(chk); lblChk.appendChild(document.createTextNode('Compare'));
+
+    actions.appendChild(btnReview); actions.appendChild(btnUp); actions.appendChild(btnDown); actions.appendChild(lblChk);
+
+    // edit/delete if author
+    if(session.userId && session.userId === it.userId){
+      const btnEdit = document.createElement('button'); btnEdit.textContent='Edit'; btnEdit.className='ghost'; btnEdit.onclick = ()=> openEditGear(it.id);
+      const btnDelete = document.createElement('button'); btnDelete.textContent='Delete'; btnDelete.className='ghost'; btnDelete.onclick = ()=> { if(confirm('Delete this gear?')){ deleteGear(it.id); } };
+      actions.appendChild(btnEdit); actions.appendChild(btnDelete);
+    }
+
+    // details toggler (show reviews)
+    const btnDetails = document.createElement('button'); btnDetails.textContent='Details'; btnDetails.className='ghost';
+    btnDetails.onclick = ()=> openGearDetails(it.id);
+
+    actions.appendChild(btnDetails);
+
+    meta.appendChild(title); meta.appendChild(info); meta.appendChild(desc); meta.appendChild(metaRow); meta.appendChild(actions);
+    card.appendChild(thumb); card.appendChild(meta);
+    container.appendChild(card);
+  });
+
+  // pagination controls disabled/enabled
+  $('prev-page').disabled = page <= 1;
+  $('next-page').disabled = page >= pages;
+}
+
+function updateCompareCount(){
+  const checked = Array.from(document.querySelectorAll('#gear-list input[type=checkbox]:checked')).map(i=>i.dataset.id);
+  $('compare-count').textContent = checked.length;
+}
+
+// Auth functions
+async function register(){
+  const username = $('u-username').value.trim();
+  const email = $('u-email').value.trim();
+  const pwd = $('u-password').value;
+  if(username.length < 3) return alert('Username at least 3 chars');
+  if(!email.includes('@')) return alert('Enter a valid email');
+  if(pwd.length < 4) return alert('Password at least 4 chars');
+  if(state.users.find(u=>u.username.toLowerCase()===username.toLowerCase())) return alert('Username taken');
+  if(state.users.find(u=>u.email.toLowerCase()===email.toLowerCase())) return alert('Email taken');
+
+  const hash = await sha256hex(pwd);
+  const id = 'u'+(state.nextIds.user++);
+  const user = { id, username, email, pwdHash: hash, created: now() };
+  state.users.push(user);
+  saveState();
+  session.userId = id;
+  saveSession();
+  $('u-username').value=''; $('u-email').value=''; $('u-password').value='';
+  alert('Registered & logged in as ' + username);
+  renderAll();
+}
+
+async function login(){
+  const username = $('u-username').value.trim();
+  const pwd = $('u-password').value;
+  if(!username || !pwd) return alert('Enter username/email and password');
+  const hash = await sha256hex(pwd);
+  let user = state.users.find(u=>u.username.toLowerCase()===username.toLowerCase() || u.email.toLowerCase()===username.toLowerCase());
+  if(!user) return alert('No such user');
+  if(user.pwdHash !== hash) return alert('Invalid password');
+  session.userId = user.id;
+  saveSession();
+  $('u-username').value=''; $('u-password').value='';
+  alert('Logged in as ' + user.username);
+  renderAll();
+}
+
+function logout(){
+  session.userId = null;
+  saveSession();
+  renderAll();
+}
+
+// Add gear
+function addGear(){
+  if(!session.userId) return alert('You must be logged in to add gear');
+  const name = $('g-name').value.trim();
+  if(!name) return alert('Enter name');
+  const brand = $('g-brand').value.trim();
+  const type = $('g-type').value;
+  const img = $('g-img').value.trim();
+  const desc = $('g-desc').value.trim();
+  const id = 'g'+(state.nextIds.gear++);
+  state.gears.unshift({ id, userId: session.userId, name, brand, type, desc, img, created: now() });
+  saveState();
+  $('g-name').value=''; $('g-brand').value=''; $('g-img').value=''; $('g-desc').value='';
+  renderAll();
+}
+
+// Reviews
+function populateReviewSelect(){
+  const sel = $('review-gear'); sel.innerHTML = '';
+  state.gears.forEach(g => {
+    const o = document.createElement('option'); o.value = g.id; o.textContent = `${g.name} — ${g.brand}`; sel.appendChild(o);
+  });
+}
+
+function addReview(){
+  if(!session.userId) return alert('Login to add review');
+  const gearId = $('review-gear').value;
+  const rating = Number($('review-rating').value || 0);
+  const text = $('review-text').value.trim();
+  if(!(rating>=1 && rating<=5)) return alert('Rating 1–5');
+  const id = 'r' + (state.nextIds.review++);
+  state.reviews.unshift({ id, gearId, userId: session.userId, rating, text, created: now() });
+  saveState();
+  $('review-text').value='';
+  renderAll();
+  alert('Review submitted');
+}
+
+// Voting (upsert per user)
+function vote(gearId, value){
+  return new Promise(resolve=>{
+    if(!session.userId){ alert('Login to vote'); return resolve(); }
+    // find existing
+    const idx = state.votes.findIndex(v=>v.gearId===gearId && v.userId===session.userId);
+    if(idx === -1){
+      state.votes.push({ gearId, userId: session.userId, value, created: now() });
+    } else {
+      state.votes[idx].value = value;
+      state.votes[idx].created = now();
+    }
+    saveState();
+    resolve();
+  });
+}
+
+// Details modal and review list
+function openGearDetails(gearId){
+  const gear = gearById(gearId); if(!gear) return;
+  const modal = document.createElement('div'); modal.className='modal';
+  modal.innerHTML = `<h3>${escapeHtml(gear.name)}</h3>
+    <div class="small">${escapeHtml(gear.brand)} • ${escapeHtml(gear.type)} • ${new Date(gear.created).toLocaleString()}</div>
+    <div style="margin-top:8px">${gear.img ? `<img src="${gear.img}" style="max-width:320px;max-height:200px;display:block;border-radius:8px">` : ''}</div>
+    <p class="small" style="margin-top:8px">${escapeHtml(gear.desc||'')}</p>
+    <div style="margin-top:8px"><strong>Reviews</strong></div>
+    <div id="modal-reviews" style="max-height:260px;overflow:auto;margin-top:6px"></div>
+    <div style="margin-top:8px;display:flex;gap:8px"><button id="modal-close" class="ghost">Close</button></div>
+  `;
+  const root = $('modal-root'); root.innerHTML=''; root.appendChild(modal); root.setAttribute('aria-hidden','false');
+  $('modal-close').onclick = ()=> { root.innerHTML=''; root.setAttribute('aria-hidden','true'); };
+
+  // render reviews
+  const rv = state.reviews.filter(r=>r.gearId===gearId).sort((a,b)=>b.created - a.created);
+  const container = $('modal-reviews');
+  container.innerHTML = '';
+  if(rv.length===0) container.innerHTML = '<div class="small">No reviews yet.</div>';
+  rv.forEach(r=>{
+    const u = userById(r.userId);
+    const div = document.createElement('div'); div.style.borderTop='1px solid #eef4f6'; div.style.padding='8px 4px';
+    div.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>${escapeHtml(u?u.username:'Unknown')}</strong> <span class="small muted">• ${new Date(r.created).toLocaleString()}</span></div><div class="small">Rating: ${r.rating} ★</div></div><div class="small" style="margin-top:6px">${escapeHtml(r.text)}</div>`;
+    // edit/delete if owner
+    if(session.userId && session.userId === r.userId){
+      const ebtn = document.createElement('button'); ebtn.textContent='Edit'; ebtn.className='ghost'; ebtn.style.marginTop='6px';
+      const dbtn = document.createElement('button'); dbtn.textContent='Delete'; dbtn.className='ghost'; dbtn.style.marginTop='6px';
+      ebtn.onclick = ()=> openEditReview(r.id);
+      dbtn.onclick = ()=> { if(confirm('Delete review?')){ state.reviews = state.reviews.filter(rr=>rr.id!==r.id); saveState(); openGearDetails(gearId); renderAll(); } };
+      div.appendChild(ebtn); div.appendChild(dbtn);
+    }
+    container.appendChild(div);
+  });
+}
+
+// Edit gear
+function openEditGear(gearId){
+  const g = gearById(gearId); if(!g) return;
+  const modal = document.createElement('div'); modal.className='modal';
+  modal.innerHTML = `<h3>Edit gear</h3>
+    <label>Title</label><input id="e-name" value="${escapeHtml(g.name)}">
+    <label>Brand</label><input id="e-brand" value="${escapeHtml(g.brand)}">
+    <label>Type</label><select id="e-type"><option value="shoe">Shoe</option><option value="watch">Watch</option><option value="apparel">Apparel</option><option value="accessory">Accessory</option></select>
+    <label>Image URL</label><input id="e-img" value="${escapeHtml(g.img)}">
+    <label>Description</label><textarea id="e-desc">${escapeHtml(g.desc||'')}</textarea>
+    <div style="margin-top:8px"><button id="e-save">Save</button> <button id="e-close" class="ghost">Cancel</button></div>`;
+  const root = $('modal-root'); root.innerHTML=''; root.appendChild(modal); root.setAttribute('aria-hidden','false');
+  $('e-type').value = g.type;
+  $('e-close').onclick = ()=> { root.innerHTML=''; root.setAttribute('aria-hidden','true'); };
+  $('e-save').onclick = ()=> {
+    g.name = $('e-name').value.trim(); g.brand = $('e-brand').value.trim(); g.type = $('e-type').value; g.img = $('e-img').value.trim(); g.desc = $('e-desc').value.trim();
+    saveState(); root.innerHTML=''; root.setAttribute('aria-hidden','true'); renderAll();
+  };
+}
+
+// Edit review
+function openEditReview(reviewId){
+  const r = state.reviews.find(rr=>rr.id===reviewId); if(!r) return;
+  const modal = document.createElement('div'); modal.className='modal';
+  modal.innerHTML = `<h3>Edit review</h3>
+    <label>Rating 1–5</label><input id="re-rating" type="number" min="1" max="5" value="${r.rating}">
+    <label>Text</label><textarea id="re-text">${escapeHtml(r.text)}</textarea>
+    <div style="margin-top:8px"><button id="re-save">Save</button> <button id="re-close" class="ghost">Cancel</button></div>`;
+  const root = $('modal-root'); root.innerHTML=''; root.appendChild(modal); root.setAttribute('aria-hidden','false');
+  $('re-close').onclick = ()=> { root.innerHTML=''; root.setAttribute('aria-hidden','true'); };
+  $('re-save').onclick = ()=> {
+    r.rating = Number($('re-rating').value); r.text = $('re-text').value.trim(); r.created = now();
+    saveState(); root.innerHTML=''; root.setAttribute('aria-hidden','true'); renderAll();
+  };
+}
+
+// Delete gear
+function deleteGear(id){
+  state.gears = state.gears.filter(g=>g.id!==id);
+  state.reviews = state.reviews.filter(r=>r.gearId!==id);
+  state.votes = state.votes.filter(v=>v.gearId!==id);
+  saveState(); renderAll();
+}
+
+// Compare UI
+function showCompare(){
+  const checked = Array.from(document.querySelectorAll('#gear-list input[type=checkbox]:checked')).map(i=>i.dataset.id);
+  if(checked.length < 2) return alert('Select at least 2 items to compare');
+  const area = $('compare-area'), grid = $('compare-grid'); grid.innerHTML=''; area.style.display='block';
+  checked.slice(0,4).forEach(id=>{
+    const g = gearById(id); if(!g) return;
+    const div = document.createElement('div'); div.className='compare-card';
+    div.innerHTML = `<h4>${escapeHtml(g.name)}</h4><div class="small">${escapeHtml(g.brand)} • ${escapeHtml(g.type)}</div>
+      <div style="margin-top:8px">${g.img?`<img src="${g.img}" style="width:100%;height:120px;object-fit:cover;border-radius:6px">` : '<div style="width:100%;height:120px;background:#f1f6f8;display:flex;align-items:center;justify-content:center;color:#94a3b8">No image</div>'}</div>
+      <div style="margin-top:8px" class="small">${escapeHtml(g.desc||'')}</div>
+      <div style="margin-top:6px;font-weight:700">Avg: ${avgRating(g.id)||'—'}</div>
+      <div class="small">Reviews: ${countReviews(g.id)}</div>
+    `;
+    grid.appendChild(div);
+  });
+  updateCompareCount();
+}
+function closeCompare(){ $('compare-area').style.display='none'; }
+
+// Profile
+function openProfile(userId){
+  const u = userById(userId); if(!u) return alert('User not found');
+  const modal = document.createElement('div'); modal.className='modal';
+  modal.innerHTML = `<h3>Profile: ${escapeHtml(u.username)}</h3><div class="small">${escapeHtml(u.email)}</div>
+    <div style="margin-top:10px"><strong>Gears posted</strong></div><div id="modal-gears" style="max-height:220px;overflow:auto;margin-top:6px"></div>
+    <div style="margin-top:10px"><strong>Reviews</strong></div><div id="modal-revlist" style="max-height:220px;overflow:auto;margin-top:6px"></div>
+    <div style="margin-top:8px"><button id="profile-close" class="ghost">Close</button></div>`;
+  const root = $('modal-root'); root.innerHTML=''; root.appendChild(modal); root.setAttribute('aria-hidden','false');
+  $('profile-close').onclick = ()=> { root.innerHTML=''; root.setAttribute('aria-hidden','true'); };
+
+  const mg = $('modal-gears'); mg.innerHTML=''; state.gears.filter(g=>g.userId===userId).forEach(g=>{
+    const d = document.createElement('div'); d.className='small'; d.style.borderTop='1px solid #eef4f6'; d.style.padding='6px 0';
+    d.innerHTML = `<strong>${escapeHtml(g.name)}</strong> <span class="muted">• ${escapeHtml(g.brand)}</span>`;
+    mg.appendChild(d);
+  });
+
+  const mr = $('modal-revlist'); mr.innerHTML=''; state.reviews.filter(r=>r.userId===userId).forEach(r=>{
+    const g = gearById(r.gearId) || {name:'unknown'};
+    const d = document.createElement('div'); d.className='small'; d.style.borderTop='1px solid #eef4f6'; d.style.padding='6px 0';
+    d.innerHTML = `<strong>${escapeHtml(g.name)}</strong> — Rating: ${r.rating} ★ <div class="muted">${escapeHtml(r.text)}</div>`;
+    mr.appendChild(d);
+  });
+}
+
+// Reset demo data (clear localStorage)
+function resetDemo(){
+  if(!confirm('Reset demo data? This will clear your local RunGear data.')) return;
+  localStorage.removeItem(RUNGEAR_LS); localStorage.removeItem(SESSION_KEY); state = loadState(); session = loadSession(); renderAll();
+}
+
+// Utilities
+function escapeHtmlAttr(s){ return s ? s.replace(/"/g,'&quot;') : ''; }
+
+// Main render
+function renderAll(){
+  state = loadState();
+  renderTopRight();
+  renderGearList();
+  populateReviewSelect();
+  updateCompareCount();
+}
+
+// Event wiring
+$('btn-register').onclick = ()=> register();
+$('btn-login').onclick = ()=> login();
+$('btn-add-gear').onclick = ()=> addGear();
+$('btn-add-review').onclick = ()=> addReview();
+$('btn-compare').onclick = ()=> showCompare();
+$('close-compare').onclick = ()=> closeCompare();
+$('btn-clear').onclick = ()=> resetDemo();
+$('search-bar').oninput = ()=> { page = 1; renderGearList(); };
+$('q').oninput = ()=> { page = 1; renderGearList(); };
+$('filter-type').onchange = ()=> { page = 1; renderGearList(); };
+$('sort-by').onchange = ()=> { page = 1; renderGearList(); };
+$('prev-page').onclick = ()=> { if(page>1) page--; renderGearList(); };
+$('next-page').onclick = ()=> { page++; renderGearList(); };
+
+window.addEventListener('load', ()=> {
+  // ensure demo user has hash
+  (async ()=>{
+    const demo = state.users.find(u=>u.username==='demo');
+    if(demo && !demo.pwdHash){ demo.pwdHash = await sha256hex('demo'); saveState(); }
+    // if no session and session stored, try restore
+    session = loadSession();
+    // if session.userId not valid, clear
+    if(session.userId && !state.users.find(u=>u.id===session.userId)) { session.userId = null; saveSession(); }
+    renderAll();
+  })();
+});
+</script>
+</body>
+</html>
